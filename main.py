@@ -2,10 +2,12 @@ import heapq
 import math
 import tkinter as tk
 from collections import deque
+from pathlib import Path
 from tkinter import messagebox, simpledialog
 
 import customtkinter as ctk
 import networkx as nx
+from PIL import Image
 
 # ==========================================================
 # KONFIGURASI TEMA & WARNA (gampang diubah di sini)
@@ -179,6 +181,9 @@ class NetworkPathFinderApp(ctk.CTk):
         self.minsize(1000, 640)
         self.configure(fg_color=BG_DARK)
 
+        # Referensi gambar logo header agar tidak terhapus garbage collector
+        self.header_img = None
+
         # State graf & interaksi
         self.G = nx.Graph()
         self.mode = "drag"  # "drag" | "add_edge" | "edit_cost"
@@ -214,12 +219,36 @@ class NetworkPathFinderApp(ctk.CTk):
         header.pack(fill="x", side="top")
         header.pack_propagate(False)
 
-        ctk.CTkLabel(
-            header,
-            text="◉  NPF",
-            font=ctk.CTkFont(size=22, weight="bold"),
-            text_color=TEXT_DARK,
-        ).pack(side="left", padx=(20, 10))
+        logo_path = Path(__file__).resolve().parent / "assets" / "Logo.png"
+        if logo_path.exists():
+            with Image.open(logo_path) as img:
+                pil_img = img.convert("RGBA")
+            ratio = 40 / max(1, pil_img.height)
+            target_size = (max(1, int(pil_img.width * ratio)), 40)
+            self.header_img = ctk.CTkImage(
+                light_image=pil_img,
+                dark_image=pil_img,
+                size=target_size,
+            )
+            ctk.CTkLabel(
+                header,
+                image=self.header_img,
+                text="",
+            ).pack(side="left", padx=16, pady=7)
+        else:
+            ctk.CTkLabel(
+                header,
+                text="◉  NPF",
+                font=ctk.CTkFont(size=22, weight="bold"),
+                text_color=TEXT_DARK,
+            ).pack(side="left", padx=(20, 10))
+            ctk.CTkLabel(
+                header,
+                text="Network PathFinder  |  Simulasi Rute A*",
+                font=ctk.CTkFont(size=13, weight="bold"),
+                text_color="#2D3319",
+            ).pack(side="left")
+
         ctk.CTkLabel(
             header,
             text="Network PathFinder  |  Simulasi Rute A*",
@@ -868,7 +897,7 @@ class NetworkPathFinderApp(ctk.CTk):
             if self.spiked_edge and self.G.has_edge(*self.spiked_edge):
                 self.G[self.spiked_edge[0]][self.spiked_edge[1]]["spiked"] = False
             self.spiked_edge = None
-        self.start_simulation()
+        self.reset_simulation()
 
     def _toggle_connection_drop(self):
         if bool(self.chk_drop.get()):
@@ -880,7 +909,7 @@ class NetworkPathFinderApp(ctk.CTk):
             if self.dropped_edge and self.G.has_edge(*self.dropped_edge):
                 self.G[self.dropped_edge[0]][self.dropped_edge[1]]["active"] = True
             self.dropped_edge = None
-        self.start_simulation()
+        self.reset_simulation()
 
     # ==========================================================
     # MODAL ADD NODE & PRESET
