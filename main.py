@@ -26,7 +26,7 @@ TEXT_MUTED = "#A0A0A0"
 COLOR_CURRENT = "#4F46E5"   # Node yang sedang diekspansi
 COLOR_OPEN = "#D97706"      # Open list (kandidat di antrean)
 COLOR_CLOSED = "#0D9488"    # Closed list (sudah selesai dicek)
-COLOR_DROP = "#DC2626"      # Edge terputus
+COLOR_DROP = "#DC2626"      # Edge terputus / aksi hapus
 COLOR_SPIKE = "#EA580C"     # Edge mengalami lonjakan latency
 
 NODE_RADIUS = 26
@@ -186,7 +186,8 @@ class NetworkPathFinderApp(ctk.CTk):
 
         # State graf & interaksi
         self.G = nx.Graph()
-        self.mode = "drag"  # "drag" | "add_edge" | "edit_cost"
+        self.current_preset = "Default (KKA)"
+        self.mode = "drag"  # "drag" | "add_edge" | "edit_cost" | "delete_node"
         self.drag_node = None
         self.edge_start_node = None
         self.spiked_edge = None
@@ -234,7 +235,7 @@ class NetworkPathFinderApp(ctk.CTk):
                 header,
                 image=self.header_img,
                 text="",
-            ).pack(side="left", padx=16, pady=7)
+            ).pack(side="left", padx=(16, 10), pady=7)
         else:
             ctk.CTkLabel(
                 header,
@@ -242,12 +243,6 @@ class NetworkPathFinderApp(ctk.CTk):
                 font=ctk.CTkFont(size=22, weight="bold"),
                 text_color=TEXT_DARK,
             ).pack(side="left", padx=(20, 10))
-            ctk.CTkLabel(
-                header,
-                text="Network PathFinder  |  Simulasi Rute A*",
-                font=ctk.CTkFont(size=13, weight="bold"),
-                text_color="#2D3319",
-            ).pack(side="left")
 
         ctk.CTkLabel(
             header,
@@ -265,11 +260,11 @@ class NetworkPathFinderApp(ctk.CTk):
         sidebar.pack_propagate(False)
 
         ctrl_card = ctk.CTkFrame(sidebar, fg_color=PANEL_BG, corner_radius=12)
-        ctrl_card.pack(fill="x", pady=(0, 10))
+        ctrl_card.pack(fill="x", pady=(0, 8))
 
         ctk.CTkLabel(
             ctrl_card, text="Source Node", text_color=TEXT_LIGHT, font=ctk.CTkFont(size=12, weight="bold")
-        ).pack(anchor="w", padx=14, pady=(10, 3))
+        ).pack(anchor="w", padx=14, pady=(8, 2))
         self.src_menu = ctk.CTkOptionMenu(
             ctrl_card,
             values=["PC"],
@@ -280,13 +275,13 @@ class NetworkPathFinderApp(ctk.CTk):
             text_color=TEXT_LIGHT,
             dropdown_fg_color=CARD_BG,
             dropdown_text_color=TEXT_LIGHT,
-            height=30,
+            height=28,
         )
         self.src_menu.pack(fill="x", padx=14)
 
         ctk.CTkLabel(
             ctrl_card, text="Destination Node", text_color=TEXT_LIGHT, font=ctk.CTkFont(size=12, weight="bold")
-        ).pack(anchor="w", padx=14, pady=(8, 3))
+        ).pack(anchor="w", padx=14, pady=(6, 2))
         self.dst_menu = ctk.CTkOptionMenu(
             ctrl_card,
             values=["SRV"],
@@ -297,12 +292,12 @@ class NetworkPathFinderApp(ctk.CTk):
             text_color=TEXT_LIGHT,
             dropdown_fg_color=CARD_BG,
             dropdown_text_color=TEXT_LIGHT,
-            height=30,
+            height=28,
         )
         self.dst_menu.pack(fill="x", padx=14)
 
         btn_row = ctk.CTkFrame(ctrl_card, fg_color="transparent")
-        btn_row.pack(fill="x", padx=14, pady=(12, 6))
+        btn_row.pack(fill="x", padx=14, pady=(10, 5))
         btn_row.grid_columnconfigure((0, 1), weight=1)
 
         ctk.CTkButton(
@@ -314,7 +309,7 @@ class NetworkPathFinderApp(ctk.CTk):
             border_color=LIME,
             text_color=LIME,
             hover_color="#363E1F",
-            height=32,
+            height=30,
             font=ctk.CTkFont(size=11, weight="bold"),
         ).grid(row=0, column=0, sticky="ew", padx=(0, 4))
 
@@ -327,7 +322,7 @@ class NetworkPathFinderApp(ctk.CTk):
             border_color=LIME,
             text_color=LIME,
             hover_color="#363E1F",
-            height=32,
+            height=30,
             font=ctk.CTkFont(size=11, weight="bold"),
         ).grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
@@ -340,10 +335,10 @@ class NetworkPathFinderApp(ctk.CTk):
             border_color=LIME,
             text_color=LIME,
             hover_color="#363E1F",
-            height=32,
+            height=30,
             font=ctk.CTkFont(size=11, weight="bold"),
         )
-        self.btn_add_edge.pack(fill="x", padx=14, pady=(0, 6))
+        self.btn_add_edge.pack(fill="x", padx=14, pady=(0, 5))
 
         self.btn_edit_cost = ctk.CTkButton(
             ctrl_card,
@@ -354,30 +349,62 @@ class NetworkPathFinderApp(ctk.CTk):
             border_color=LIME,
             text_color=LIME,
             hover_color="#363E1F",
-            height=32,
+            height=30,
             font=ctk.CTkFont(size=11, weight="bold"),
         )
-        self.btn_edit_cost.pack(fill="x", padx=14, pady=(0, 12))
+        self.btn_edit_cost.pack(fill="x", padx=14, pady=(0, 5))
+
+        node_btn_row = ctk.CTkFrame(ctrl_card, fg_color="transparent")
+        node_btn_row.pack(fill="x", padx=14, pady=(0, 10))
+        node_btn_row.grid_columnconfigure((0, 1), weight=1)
+
+        self.btn_delete_node = ctk.CTkButton(
+            node_btn_row,
+            text="DELETE NODE",
+            command=self._toggle_delete_node_mode,
+            fg_color="transparent",
+            border_width=1,
+            border_color=LIME,
+            text_color=LIME,
+            hover_color="#363E1F",
+            height=30,
+            font=ctk.CTkFont(size=11, weight="bold"),
+        )
+        self.btn_delete_node.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+
+        self.btn_reset_nodes = ctk.CTkButton(
+            node_btn_row,
+            text="RESET NODE",
+            command=self.reset_nodes,
+            fg_color="transparent",
+            border_width=1,
+            border_color=LIME,
+            text_color=LIME,
+            hover_color="#363E1F",
+            height=30,
+            font=ctk.CTkFont(size=11, weight="bold"),
+        )
+        self.btn_reset_nodes.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
         param_card = ctk.CTkFrame(sidebar, fg_color=PANEL_BG, corner_radius=12)
         param_card.pack(fill="x")
 
         ctk.CTkLabel(
             param_card, text="Network Parameters", text_color=TEXT_LIGHT, font=ctk.CTkFont(size=13, weight="bold")
-        ).pack(anchor="w", padx=14, pady=(10, 6))
+        ).pack(anchor="w", padx=14, pady=(8, 4))
 
         self.lbl_lat, self.slider_lat = self._create_slider(param_card, "Latency", 10, 200, 100, "ms")
         self.lbl_tx, self.slider_tx = self._create_slider(param_card, "Transmission Cost", 1, 50, 15, "")
         self.lbl_bw, self.slider_bw = self._create_slider(param_card, "Bandwidth", 5, 100, 30, "Mbps")
 
         legend = ctk.CTkFrame(sidebar, fg_color=PANEL_BG, corner_radius=12)
-        legend.pack(fill="x", pady=(10, 0))
+        legend.pack(fill="x", pady=(8, 0))
         ctk.CTkLabel(
             legend,
             text="Legenda Status A*",
             font=ctk.CTkFont(size=12, weight="bold"),
             text_color=TEXT_LIGHT,
-        ).pack(anchor="w", padx=14, pady=(10, 4))
+        ).pack(anchor="w", padx=14, pady=(8, 3))
         for color, label in [
             (COLOR_CURRENT, "Current — Sedang diekspansi"),
             (COLOR_OPEN, "Open List — Kandidat di antrean"),
@@ -387,11 +414,11 @@ class NetworkPathFinderApp(ctk.CTk):
             (COLOR_DROP, "Connection Drop — Jalur putus"),
         ]:
             row = ctk.CTkFrame(legend, fg_color="transparent")
-            row.pack(fill="x", padx=14, pady=2)
+            row.pack(fill="x", padx=14, pady=1)
             dot = ctk.CTkFrame(row, fg_color=color, width=10, height=10, corner_radius=5)
             dot.pack(side="left", padx=(0, 8))
             ctk.CTkLabel(row, text=label, font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(side="left")
-        ctk.CTkFrame(legend, fg_color="transparent", height=8).pack()
+        ctk.CTkFrame(legend, fg_color="transparent", height=6).pack()
 
         # ---- AREA KANAN ----
         right_area = ctk.CTkFrame(body, fg_color=CANVAS_BG, corner_radius=12)
@@ -547,7 +574,7 @@ class NetworkPathFinderApp(ctk.CTk):
             command=lambda val, l=val_lbl, s=suffix: self._on_param_change(l, s, val),
         )
         slider.set(default)
-        slider.pack(fill="x", padx=14, pady=(2, 10))
+        slider.pack(fill="x", padx=14, pady=(2, 8))
         return val_lbl, slider
 
     # ==========================================================
@@ -592,6 +619,8 @@ class NetworkPathFinderApp(ctk.CTk):
 
     def load_preset(self, preset_name: str):
         self.pause_simulation()
+        self.current_preset = preset_name
+        self._set_mode("drag")
         self.chk_spike.deselect()
         self.chk_drop.deselect()
         self.spiked_edge = None
@@ -695,6 +724,10 @@ class NetworkPathFinderApp(ctk.CTk):
     def _refresh_dropdowns(self):
         nodes = list(self.G.nodes())
         if not nodes:
+            self.src_menu.configure(values=["-"])
+            self.dst_menu.configure(values=["-"])
+            self.src_menu.set("-")
+            self.dst_menu.set("-")
             return
         old_src = self.src_menu.get()
         old_dst = self.dst_menu.get()
@@ -705,6 +738,45 @@ class NetworkPathFinderApp(ctk.CTk):
         default_dst = "SRV" if "SRV" in nodes else nodes[-1]
         self.src_menu.set(old_src if old_src in nodes else default_src)
         self.dst_menu.set(old_dst if old_dst in nodes else default_dst)
+
+    def delete_node(self, nid: str):
+        """Hapus satu node beserta semua edge yang terhubung padanya."""
+        if nid not in self.G:
+            return
+        if self.spiked_edge and nid in self.spiked_edge:
+            self.spiked_edge = None
+            self.chk_spike.deselect()
+        if self.dropped_edge and nid in self.dropped_edge:
+            self.dropped_edge = None
+            self.chk_drop.deselect()
+        if self.edge_start_node == nid:
+            self.edge_start_node = None
+        if self.drag_node == nid:
+            self.drag_node = None
+
+        self.G.remove_node(nid)
+        self._refresh_dropdowns()
+        self.reset_simulation()
+
+    def reset_nodes(self):
+        """Kosongkan seluruh node dan jalur sehingga kanvas bersih."""
+        if not self.G.nodes():
+            messagebox.showinfo("Info", "Kanvas sudah kosong.", parent=self)
+            return
+        if messagebox.askyesno(
+            "Reset Node",
+            "Hapus semua node dan jalur sehingga kanvas menjadi kosong?",
+            parent=self,
+        ):
+            self.pause_simulation()
+            self._set_mode("drag")
+            self.chk_spike.deselect()
+            self.chk_drop.deselect()
+            self.spiked_edge = None
+            self.dropped_edge = None
+            self.G.clear()
+            self._refresh_dropdowns()
+            self.reset_simulation()
 
     # ==========================================================
     # KONTROL SIMULASI A* (PLAY, PAUSE, RESET, BACK, STEP)
@@ -997,14 +1069,12 @@ class NetworkPathFinderApp(ctk.CTk):
             ).pack(fill="x", padx=20, pady=4)
 
     # ==========================================================
-    # INTERAKSI KANVAS (DRAG, ADD EDGE, EDIT COST)
+    # INTERAKSI KANVAS (DRAG, ADD EDGE, EDIT COST, DELETE NODE)
     # ==========================================================
-    def _toggle_mode(self, target_mode: str):
+    def _set_mode(self, target_mode: str):
         self.edge_start_node = None
-        if self.mode == target_mode:
-            self.mode = "drag"
-        else:
-            self.mode = target_mode
+        self.drag_node = None
+        self.mode = target_mode
 
         self.btn_add_edge.configure(
             fg_color=LIME if self.mode == "add_edge" else "transparent",
@@ -1014,13 +1084,28 @@ class NetworkPathFinderApp(ctk.CTk):
             fg_color=LIME if self.mode == "edit_cost" else "transparent",
             text_color=TEXT_DARK if self.mode == "edit_cost" else LIME,
         )
+        self.btn_delete_node.configure(
+            fg_color=LIME if self.mode == "delete_node" else "transparent",
+            text_color=TEXT_DARK if self.mode == "delete_node" else LIME,
+        )
         hints = {
             "drag": "Mode: Geser node untuk mengatur posisi topologi",
             "add_edge": "Mode ADD EDGE: Klik node pertama, lalu klik node kedua",
             "edit_cost": "Mode EDIT COST: Klik kotak angka bobot di tengah garis",
+            "delete_node": "Mode DELETE NODE: Klik node yang ingin dihapus",
         }
         self.lbl_mode_hint.configure(text=hints[self.mode])
+
+    def _toggle_mode(self, target_mode: str):
+        new_mode = "drag" if self.mode == target_mode else target_mode
+        self._set_mode(new_mode)
         self.draw_graph()
+
+    def _toggle_delete_node_mode(self):
+        if self.mode != "delete_node" and not self.G.nodes():
+            messagebox.showinfo("Info", "Tidak ada node untuk dihapus.", parent=self)
+            return
+        self._toggle_mode("delete_node")
 
     def _find_node_at(self, x, y):
         for nid, data in self.G.nodes(data=True):
@@ -1058,6 +1143,17 @@ class NetworkPathFinderApp(ctk.CTk):
             return
 
         clicked_node = self._find_node_at(event.x, event.y)
+
+        if self.mode == "delete_node":
+            if clicked_node is not None:
+                if messagebox.askyesno(
+                    "Hapus Node",
+                    f"Hapus node '{clicked_node}' beserta semua jalur yang terhubung?",
+                    parent=self,
+                ):
+                    self.delete_node(clicked_node)
+                    self._set_mode("drag")
+            return
 
         if self.mode == "add_edge":
             if clicked_node is None:
